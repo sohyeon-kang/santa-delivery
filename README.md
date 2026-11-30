@@ -1,5 +1,11 @@
 # P3 Starter Pack
 
+## 배포된 게임
+
+[산타 견습생의 첫 배달 플레이](https://sohyeon-kang.github.io/santa-delivery/)
+
+GitHub Pages는 `main` 브랜치의 루트(`/`)에서 배포함. 루트 진입 페이지는 `web/` 게임으로 연결하며, 모델·음악·장면 파일의 상대 경로를 유지함. `.nojekyll`로 정적 파일을 그대로 제공함. 이후 배포는 검증한 `develop` 변경을 PR로 `main`에 병합하면 갱신됨.
+
 P3에서 3D 작품을 만들 때 출발점으로 쓰는 팩입니다. 들어 있는 것:
 
 - **에셋:** Kenney 키트 7개(모델 622개), HDRI 3장, PBR 텍스처 4세트, 효과음 22개(게임에 사용)와 효과음 라이브러리 489개(`assets/sounds/library/SOUNDS.md`)

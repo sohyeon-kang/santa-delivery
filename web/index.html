@@ -3,14 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P3 Starter (three.js)</title>
+<title>꼬마산타의 크리스마스</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #b8d6f7; font-family: system-ui, sans-serif; }
   canvas { display: block; }
   #hud { position: fixed; left: 12px; top: 10px; padding: 8px 12px; border-radius: 8px;
          background: rgba(20, 30, 40, 0.55); color: #fff; font-size: 13px; line-height: 1.5; pointer-events: none; }
   #hud b { color: #ffd35c; }
+  #delivery-notice { position: fixed; left: 50%; top: 22%; transform: translateX(-50%);
+    padding: 10px 18px; border-radius: 10px; background: rgba(32, 42, 56, 0.85);
+    color: #ffe17a; font: bold 24px system-ui, sans-serif; pointer-events: none; }
+  #delivery-notice[hidden] { display: none; }
+  #preview-ending { position: fixed; z-index: 5; left: 50%; top: 12px; transform: translateX(-50%);
+    padding: 10px 18px; border: 0; border-radius: 9px; background: #ffe17a; color: #263448;
+    font: bold 15px system-ui, sans-serif; cursor: pointer; }
+  #preview-ending[hidden] { display: none; }
+  #ending { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+    background: rgba(15, 24, 39, 0.65); color: white; font-family: system-ui, sans-serif; }
+  #ending[hidden] { display: none; }
+  #celebration { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .firework { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 14px;
+    border-radius: 50%; background: #fff4c2; box-shadow: 0 0 28px 14px var(--color);
+    animation: firework-flash 5s ease-out var(--delay) both; }
+  .firework::before, .firework::after { content: ''; position: absolute; inset: -85px;
+    border-radius: 50%; background: repeating-conic-gradient(from 0deg, var(--color) 0deg 7deg, transparent 7deg 30deg);
+    mask: radial-gradient(circle, transparent 0 45px, #000 50px 74px, transparent 80px);
+    animation: firework-burst 5s ease-out var(--delay) both; }
+  .firework::after { transform: rotate(15deg); filter: blur(5px); }
+  @keyframes firework-flash { 0%, 5%, 100% { opacity: 0; } 15%, 62% { opacity: 1; } 90% { opacity: 0; } }
+  @keyframes firework-burst { 0%, 5% { opacity: 0; scale: 0.1; } 20%, 65% { opacity: 1; scale: 0.9; }
+    95%, 100% { opacity: 0; scale: 1.4; } }
+  .celebration-piece { position: absolute; top: -8%; left: var(--x); color: var(--color);
+    font-size: var(--size); animation: celebrate var(--duration) ease-in var(--delay) forwards; }
+  @keyframes celebrate { from { transform: translateY(0) rotate(0deg); opacity: 0; }
+    12% { opacity: 1; } to { transform: translate(var(--drift), 110vh) rotate(540deg); opacity: 0; } }
+  #ending-panel { padding: 32px 44px; border-radius: 16px; text-align: center;
+    background: #263448; box-shadow: 0 12px 40px #10182688; position: relative; z-index: 1;
+    animation: ending-pop 0.5s ease-out both; }
+  @keyframes ending-pop { from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); } }
+  #ending h1 { margin: 0 0 12px; color: #ffe17a; }
+  #ending button { margin-top: 18px; padding: 10px 22px; border: 0; border-radius: 8px;
+    background: #ffe17a; color: #263448; font: bold 16px system-ui, sans-serif; cursor: pointer; }
+  #ending small { display: block; margin-top: 16px; color: #fff; }
+  #ending small a { color: #fff; }
 </style>
+<link rel="stylesheet" href="./ui.css?v=danger-guide-20261130-12">
 <script type="importmap">
 {
   "imports": {
@@ -21,24 +59,105 @@
 </script>
 </head>
 <body>
+<div id="load-error" role="alert" hidden></div>
+<div id="audio-status" role="status" hidden></div>
+<div id="danger-warning" role="status" aria-live="assertive" hidden>
+  <svg class="danger-sign" viewBox="0 0 100 90" aria-hidden="true"><path d="M50 5 95 83H5Z" fill="#ffd35c" stroke="#30291f" stroke-width="6" stroke-linejoin="round"/><path d="M50 29v25" stroke="#30291f" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="68" r="5" fill="#30291f"/></svg>
+  <strong id="danger-text"></strong>
+</div>
+<button id="sound-toggle" class="game-button gold-button" type="button" aria-pressed="false">소리 끄기</button>
+<button id="map-toggle" class="game-button" type="button" hidden aria-pressed="false">전체 보기</button>
+<div id="start-overlay" role="dialog" aria-modal="true" aria-labelledby="start-title">
+  <section id="start-panel" class="wood-panel">
+    <div id="intro-panel">
+      <div class="santa-letter"><div class="santa-avatar"><img src="../assets/ui/guide/santa-npc.png" alt="편지를 보낸 산타" class="santa-portrait"></div><div class="santa-bubble">
+        <div class="dialogue-copy"><h1 id="start-title">산타에게서 편지가 왔어요</h1>
+        <p class="intro"><span class="letter-line"><strong>엣취!</strong> 오늘 밤 선물을 기다리는 아이들이 있는데 그만 감기에 걸리고 말았구나.</span><span class="letter-line">트리 아래 <strong>선물을</strong> 들고 <strong>전해 주겠니?</strong> 길이 <strong>미끄러우니</strong> 넘어지지 않게 조심하렴</span></p></div>
+        <div class="start-actions"><button id="show-instructions" class="game-button" type="button" disabled>게임 안내</button>
+        <button id="start-game" class="game-button red-button" type="button" disabled>불러오는 중…</button></div>
+      </div></div>
+    </div>
+    <div id="instructions" hidden>
+      <img id="instruction-character" src="../assets/ui/guide/snowman.png" alt="안내하는 눈사람">
+      <div class="instruction-bubble"><div class="dialogue-copy"><h2 id="instruction-title"></h2><p id="instruction-copy"></p></div>
+        <div id="instruction-actions" hidden><button id="instruction-back" class="game-button" type="button">이전</button><button id="instruction-next" class="game-button red-button" type="button">다음</button></div>
+      </div>
+    </div>
+    <div class="music-credits"></div>
+  </section>
+</div>
+<div id="game-hud" class="wood-panel" hidden>
+  <strong>전달 <span id="delivery-count">0 / 5</span></strong>
+  <span>남은 시간 <b id="elapsed-time">3분 0초</b></span>
+  <section id="guide" hidden aria-label="선물 전달 안내" aria-live="polite"><strong id="guide-title">트리 아래 선물을 주우세요</strong><p id="guide-text">가까이에서 Space 또는 클릭</p></section>
+</div>
+<div id="delivery-notice" class="wood-panel" role="status" aria-live="polite" hidden>선물 전달 완료!</div>
+<button id="preview-ending" type="button" hidden>엔딩 미리보기 (폭죽·소리)</button>
+<div id="ending" hidden role="dialog" aria-modal="true" aria-labelledby="ending-title">
+  <div id="celebration" aria-hidden="true"></div>
+  <svg width="0" height="0" aria-hidden="true" class="gift-filter-defs"><defs>
+    <filter id="gift-outline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="expanded"/>
+      <feComposite in="expanded" in2="SourceAlpha" operator="out" result="outline"/>
+      <feFlood flood-color="#8b9da5"/>
+      <feComposite in2="outline" operator="in"/>
+    </filter>
+  </defs></svg>
+  <div id="ending-panel">
+    <div class="santa-avatar ending-avatar"><img src="../assets/ui/guide/santa-npc.png" alt="답장을 보낸 산타" class="santa-portrait"></div>
+    <section class="ending-bubble">
+    <h1 id="ending-title">산타에게서 답장이 왔어요</h1>
+    <div id="ending-letter"></div>
+    <div id="result-count">
+      <span id="final-deliveries" class="sr-only">5개 중 5개 전달</span>
+      <ol id="result-gifts" aria-labelledby="final-deliveries">
+        <li><img data-result-gift="0" alt=""></li>
+        <li><img data-result-gift="1" alt=""></li>
+        <li><img data-result-gift="2" alt=""></li>
+        <li><img data-result-gift="3" alt=""></li>
+        <li><img data-result-gift="4" alt=""></li>
+      </ol>
+    </div>
+    <div class="result-time">걸린 시간 <b id="final-time">-</b></div>
+    <button id="play-again" class="game-button" type="button">다시 선물하러 가기</button>
+    <div class="music-credits"></div>
+    </section>
+  </div>
+</div>
 <div id="hud">
-  WASD move, Shift sprint, F throw ball, E wave<br>
+  트리 아래 선물 가까이에서 Space 또는 선물 클릭으로 줍기, 별이 뜬 집 앞에서 Space 또는 집 클릭으로 선물 전달<br>
+  WASD/방향키 이동, Shift 달리기, F 공 던지기, E 손 흔들기<br>
   Click: select or walk there (also on the minimap), drag: turn camera, wheel: zoom<br>
   B colliders, M mute, F12 screenshot<br>
-  dog: <b id="dogstate">-</b> &nbsp; selected: <b id="selected">-</b> &nbsp; <span id="fps"></span><br>
-  <span style="color:#9fe0ff">spike:</span> 0-5 gifts, T go to ice, I ice shader: <b id="icemode">full</b><br>
+  selected: <b id="selected">-</b> &nbsp; <span id="fps"></span><br>
+  <span style="color:#9fe0ff">spike:</span> <span id="ice-shortcut" hidden>확인 모드: P키로 엔딩·폭죽·음악 바로 보기, 0-5 선물, T 빙판 이동 · </span>I ice shader: <b id="icemode">full</b><br>
   player: <b id="balance">-</b>
 </div>
+<template id="music-credit-template">
+  <details class="credits">
+    <summary>음악과 에셋 출처</summary>
+    <p><a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100075" target="_blank" rel="noopener">Silent Night</a>,
+      <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100369" target="_blank" rel="noopener">We Wish you a Merry Christmas</a>,
+      <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100368" target="_blank" rel="noopener">Deck the Halls B</a>,
+      <a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100187" target="_blank" rel="noopener">Jingle Bells</a><br>
+      Kevin MacLeod (incompetech.com)<br>Licensed under Creative Commons
+      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">By Attribution 4.0</a></p>
+    <p><a href="https://freesound.org/people/Qvantor/sounds/879802/" target="_blank" rel="noopener">Doorbell Ding Dong</a> ·
+      <a href="https://freesound.org/people/Qvantor/sounds/879797/" target="_blank" rel="noopener">Shine Chime</a> — Qvantor · CC0<br>
+      UI Pack · Pixel Adventure — Kenney · CC0</p>
+  </details>
+</template>
 <script>
   // show loading errors on screen (for example when the page was opened as file://)
   const showError = (msg) => {
-    const hud = document.getElementById('hud');
-    hud.innerHTML += `<br><b style="color:#ff8a80">Error:</b> ${msg}`;
+    const panel = document.getElementById('load-error');
+    panel.hidden = false;
+    panel.textContent = `게임을 불러오지 못했습니다. ${msg}`;
   };
   addEventListener('error', (e) => showError(e.message));
   addEventListener('unhandledrejection', (e) => showError(e.reason?.message ?? e.reason));
   if (location.protocol === 'file:') showError('run a local server (see README) instead of opening the file directly');
 </script>
-<script type="module" src="./main.js"></script>
+<script type="module" src="./main.js?v=danger-guide-20261130-12"></script>
 </body>
 </html>
