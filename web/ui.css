@@ -91,12 +91,16 @@ body.debug #hud { display: block; z-index: 4; top: 100px; max-width: calc(100vw 
 #game-hud #guide > strong { font-size:16px; }
 #game-hud #guide p { font-size:13px; margin-top:5px; }
 #game-hud #guide.urgent { color:#a51d26; }
+@font-face { font-family:'DangerUI'; src:url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimDunggeunmisoTTF-B.woff2') format('woff2'); font-weight:700; font-display:swap; }
 #danger-warning { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:5;
   width:max-content; max-width:90vw; text-align:center; pointer-events:none;
   display:flex; flex-direction:column; align-items:center; gap:8px;
-  color:#ffd35c; font-size:clamp(22px,3vw,34px); font-weight:900; line-height:1.4;
+  color:#ffd35c; font-family:'DangerUI',system-ui,sans-serif; font-size:clamp(22px,3vw,34px); font-weight:700; line-height:1.4;
   paint-order:stroke fill; -webkit-text-stroke:4px #30291f; text-shadow:0 2px 4px #30291f88; }
 .danger-sign { width:clamp(48px,5vw,72px); height:auto; filter:drop-shadow(0 2px 3px #30291f55); }
+#danger-warning.pre-fall { animation:danger-pulse 0.5s ease-in-out infinite; }
+@keyframes danger-pulse { 0%,100% { opacity:0.35; } 50% { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { #danger-warning.pre-fall { animation:none; opacity:0.65; } }
 #danger-warning[hidden] { display:none; }
 #delivery-notice { display:block; }
 #delivery-notice[hidden] { display:none; }
@@ -124,6 +128,7 @@ body,button,.game-button { font-family:'ChristmasUI',system-ui,sans-serif; }
 #start-panel .santa-letter .intro,
 #start-panel #instruction-copy { width:100%; margin:0; color:var(--dialogue-ink); font-size:21px; line-height:1.5; text-align:center; white-space:normal; }
 #start-panel #instruction-copy { text-wrap:balance; }
+#start-panel #instruction-copy .direction-guide { display:block; margin:8px 0; }
 #start-panel .letter-line { display:block; text-wrap:balance; word-break:keep-all; }
 #start-panel .letter-line + .letter-line { margin-top:10px; }
 #start-panel .santa-letter .intro strong,
