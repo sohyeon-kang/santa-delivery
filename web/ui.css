@@ -150,3 +150,44 @@ body,button,.game-button { font-family:'ChristmasUI',system-ui,sans-serif; }
   #start-panel .start-actions > .game-button,
   #start-panel #instruction-actions > .game-button { flex:1 1 0; width:auto!important; min-width:0; }
 }
+/* The reply shares the opening letter's portrait, type and white speech bubble. */
+#ending { display:flex; align-items:safe center; justify-content:center; padding:28px 18px; box-sizing:border-box; overflow-y:auto; font-family:'ChristmasUI',system-ui,sans-serif; }
+#ending-panel { width:min(950px,100%); max-height:none; overflow:visible; padding:0; display:grid; grid-template-columns:144px minmax(0,1fr); align-items:center; gap:18px; background:none; }
+#ending .ending-avatar { width:144px; height:144px; }
+#ending .santa-portrait { width:100%; height:100%; object-fit:contain; }
+#ending .ending-bubble { position:relative; min-width:0; padding:22px 32px; box-sizing:border-box; border:3px solid #b9d4e3; border-radius:22px; background:#fff; color:#493829; box-shadow:0 8px 22px #132d3580; text-align:center; }
+#ending .ending-bubble::before { content:''; position:absolute; left:-13px; top:50%; width:18px; height:18px; border-left:3px solid #b9d4e3; border-bottom:3px solid #b9d4e3; background:#fff; transform:rotate(45deg); }
+#ending h1 { margin:0 0 18px; color:inherit; font-size:28px; line-height:1.3; word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance; }
+#ending-letter { font-size:20px; line-height:1.45; word-break:keep-all; overflow-wrap:anywhere; text-wrap:pretty; }
+#ending-letter p { margin:0; }
+#ending-letter p + p { margin-top:8px; }
+#result-count { margin:16px 0 10px; }
+#result-gifts { display:flex; justify-content:center; align-items:center; gap:12px; padding:0; margin:0; list-style:none; }
+#result-gifts li { flex:0 1 64px; min-width:0; }
+#result-gifts img { display:block; width:100%; aspect-ratio:1; object-fit:contain; filter:url(#gift-outline); }
+#result-gifts .delivered img { filter:none; }
+#ending .result-time { color:#70553e; font-size:17px; }
+#ending #play-again { width:auto; max-width:100%; margin-top:14px; min-height:52px; font-family:inherit; font-size:18px; }
+#ending .music-credits { font-size:12px; margin-top:8px; }
+#ending .credits { margin-top:0; }
+.gift-filter-defs { position:absolute; pointer-events:none; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+@media(max-width:850px) {
+  #ending-panel { grid-template-columns:86px minmax(0,1fr); gap:10px; }
+  #ending .ending-avatar { width:86px; height:86px; }
+  #ending .ending-bubble { padding:17px 18px; }
+  #ending h1 { font-size:24px; margin-bottom:15px; }
+  #ending-letter { font-size:17px; }
+  #result-gifts { gap:6px; }
+  #result-gifts li { flex-basis:52px; }
+}
+@media(max-width:520px) {
+  #ending { padding:18px 12px; }
+  #ending-panel { grid-template-columns:56px minmax(0,1fr); gap:8px; }
+  #ending .ending-avatar { width:56px; height:72px; }
+  #ending .ending-bubble { padding:17px 12px; }
+  #ending h1 { font-size:22px; }
+  #ending-letter { font-size:16px; }
+  #result-gifts { gap:3px; }
+  #ending #play-again { padding-left:14px; padding-right:14px; font-size:17px; }
+}

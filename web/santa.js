@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { Player, turnToward, headingOf } from './actors.js';
 import { pushOut } from './physics.js';
-import { SlideBody, Balance } from './slide.js?v=details-20261128-4';
+import { SlideBody, Balance } from './slide.js?v=run-limit-20261130-10';
 import { iceSurface } from './ice.js?v=park-ice-20261128-4';
 
 export const SANTA_SCALE = 1.0;
@@ -144,6 +144,7 @@ export class SantaPlayer extends Player {
     // 1. balance first: it decides whether the legs still obey
     const b = this.balance.update(dt, {
       iceType, sprint, speed: this.body.speed, turnCos: this.body.turnCos(desired), carry: this.carry,
+      running: move.lengthSq() > 1e-12 && this.body.speed > 0.3,
     });
     for (const e of b.events) {
       if (e === 'wobble') {
