@@ -13,7 +13,7 @@ import { ICE_PATCHES, onIce } from './ice.js?v=park-ice-20261128-4';
 import { buildIce } from './iceMaterial.js?v=park-ice-20261128-4';
 import { snowMaterial, snowProfile } from './snowMaterial.js';
 import { Ball, makeCollider, mouseRay, rayAABB, rayGround } from './physics.js';
-import { Minimap, RANGE, FULL_RANGE, SIZE, deliveryStarTexture } from './minimap.js?v=playtest-1';
+import { Minimap, SIZE, deliveryStarTexture } from './minimap.js?v=minimap-fit-20261130';
 import { Sound } from './sound.js';
 import { Music } from './music.js?v=details-20261128-4';
 import { DeliveryEffects } from './deliveryEffects.js';
@@ -352,6 +352,7 @@ function select(obj) {
 }
 
 const minimap = new Minimap(scene);
+minimap.fitVillage(props);
 const mapToggle = document.getElementById('map-toggle');
 mapToggle?.addEventListener('click', () => {
   minimap.full = !minimap.full;
@@ -812,7 +813,7 @@ function demoStep(t, dt) {
     }
     if (e.mapclick) {                                   // click the minimap where that ground point is drawn
       const r = minimap.rect(), [x, z] = e.mapclick;
-      const range = minimap.full ? FULL_RANGE : RANGE;
+      const range = minimap.range;
       click(r.left + (x - minimap.center.x + range) / (2 * range) * SIZE,
         r.top + (z - minimap.center.z + range) / (2 * range) * SIZE);
     }
