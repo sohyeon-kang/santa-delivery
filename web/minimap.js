@@ -82,6 +82,8 @@ export class Minimap {
     this.camera.up.set(0, 0, -1);
     this.camera.layers.enable(ICON_LAYER);
     this.center = new THREE.Vector3();
+    this.fullCenter = new THREE.Vector3();
+    this.fullRange = FULL_RANGE;
     this.full = false;
     const s = RANGE * 0.07;          // icon size in metres (about 8 px)
     this.icons = {
@@ -112,6 +114,20 @@ export class Minimap {
     for (const m of [...Object.values(this.icons), this.wedge]) scene.add(m);
   }
 
+  fitVillage(props) {
+    // Fit scenery only: the ground plane and distant light halos add empty space.
+    const bounds = new THREE.Box3();
+    for (const { obj, box } of props) {
+      if (!obj.userData.ambient) bounds.union(box);
+    }
+    if (bounds.isEmpty()) return;
+    bounds.getCenter(this.fullCenter).setY(0);
+    const size = bounds.getSize(new THREE.Vector3());
+    this.fullRange = Math.max(size.x, size.z) / 2 + 2; // small margin around outer models
+  }
+
+  get range() { return this.full ? this.fullRange : RANGE; }
+
   setDeliveryTargets(targets) {
     for (const marker of this.deliveryMarkers ?? []) this.scene.remove(marker);
     this.deliveryMarkers = targets.map(({ position, texture }) => {
@@ -137,7 +153,7 @@ export class Minimap {
   toWorld(mx, my) {          // window pixel inside the map -> point on the ground
     const r = this.rect();
     const u = (mx - r.left) / SIZE, v = (my - r.top) / SIZE;
-    const range = this.full ? FULL_RANGE : RANGE;
+    const range = this.range;
     return new THREE.Vector3(this.center.x - range + 2 * range * u, 0, this.center.z - range + 2 * range * v);
   }
 
@@ -147,8 +163,8 @@ export class Minimap {
   }
 
   update({ player, ball, walkTarget, mainCamera, camYaw }) {
-    this.center.set(this.full ? 0 : player.pos.x, 0, this.full ? 0 : player.pos.z);
-    const range = this.full ? FULL_RANGE : RANGE;
+    this.center.copy(this.full ? this.fullCenter : player.pos).setY(0);
+    const range = this.range;
     Object.assign(this.camera,{left:-range,right:range,top:range,bottom:-range});
     this.camera.updateProjectionMatrix();
     this.camera.position.set(this.center.x, 150, this.center.z);
