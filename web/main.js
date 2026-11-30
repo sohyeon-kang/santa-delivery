@@ -483,7 +483,7 @@ function beginGame() {
 startButton.addEventListener('click',beginGame);
 const instructionPages = [
   ['<em class="gift-word">선물</em>부터 챙겨요!', '트리 아래 <strong class="red-word">선물</strong> 가까이에서 <kbd>Space</kbd> 또는 <strong class="green-word">클릭</strong>으로 주워요.'],
-  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> 3초 동안 계속 달리면 넘어져요. <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
+  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> <span class="direction-guide"><kbd aria-label="위, 왼쪽, 아래, 오른쪽 방향키">↑ ← ↓ →</kbd> 방향키로도 이동할 수 있어요.</span> 3초 동안 계속 달리면 넘어져요. <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
   ['<em class="gift-word">별빛</em>을 따라 선물을 전해요!', '별이 뜬 집 앞에서 <kbd>Space</kbd> 또는 집을 <strong class="green-word">클릭</strong>하세요.'],
 ];
 let instructionPage = 0;
@@ -945,7 +945,10 @@ function updateHud() {
   }
   const wobbling = player.balance.state === 'WOBBLE';
   const danger=document.getElementById('danger-warning');
-  const warning=wobbling?'휘청! Shift를 떼세요':player.balance.runTime>=2?'오래 달리면 넘어져요! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
+  const imminentRunFall = player.balance.runTime >= player.balance.constructor.RUN_LIMIT - 0.5;
+  const imminentWobbleFall = wobbling && player.balance.wobbleWindow - player.balance.timer <= 0.5;
+  const warning=wobbling?'휘청! Shift를 떼세요':imminentRunFall?'오래 달리면 넘어져요! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
+  danger.classList.toggle('pre-fall', imminentRunFall || imminentWobbleFall);
   danger.hidden=!warning||startedAt===null||finishedTime!==null;
   setText(document.getElementById('danger-text'),warning);
   guideText.hidden = !instruction;

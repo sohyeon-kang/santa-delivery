@@ -114,3 +114,10 @@ CC0 에셋은 출처 표기 없이 수정하고, 공개하고, 상업적으로�
 - 플레이어는 기존 Kenney Mini Characters의 character-female-b.glb(CC0)를 사용함. 실행 중 플레이어 전용 텍스처 사본의 의상 색을 빨강으로 변경함. 원본 모델·텍스처와 주민 외형은 수정하지 않음.
 - 산타 모자와 흰 코트 장식은 santaAppearance.js에서 직접 구성한 메시·흰 테두리·방울·밑단·앞섶·단추이며 추가 외부 에셋을 사용하지 않음.
 - 기존 Kevin MacLeod 음악 4곡의 출처·CC BY 4.0 표기를 유지함. 재생 시 앞뒤 무음 구간을 제외하고 곡 사이 0.035초를 겹쳐 연결함. 원본 MP3 파일은 변경하지 않음.
+
+### 2026-11-30 넘어짐 경고 글꼴
+
+- 경고 문구는 학교안심 둥근미소 B를 웹폰트로 사용함. 저작권자는 KERIS이며 제작사는 헤움디자인임.
+- 공식 안내 및 OFL 사용 범위: https://copyright.keris.or.kr/wft/fntDwnldView?fntGrpId=GFT202408200000000000003
+- 웹폰트 배포 URL: https://cdn.jsdelivr.net/gh/projectnoonnu/2408-5@1.0/HakgyoansimDunggeunmisoTTF-B.woff2
+- 폰트 파일을 저장소에 복제하거나 수정하지 않고 CSS에서 참조함.
