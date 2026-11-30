@@ -56,13 +56,15 @@ function icon(geometry, color, order) {
   return m;
 }
 
-function arrowShape(size) {         // Christmas tree pointing along +Y
+function treeShape(size) {         // Three branches and a trunk, pointing along +Y.
   const s = new THREE.Shape();
-  s.moveTo(0,size); s.lineTo(-0.45*size,0.25*size); s.lineTo(-0.25*size,0.25*size);
+  s.moveTo(0,size); s.lineTo(-0.35*size,0.45*size); s.lineTo(-0.18*size,0.45*size);
+  s.lineTo(-0.55*size,-0.05*size); s.lineTo(-0.30*size,-0.05*size);
   s.lineTo(-0.75*size,-0.55*size); s.lineTo(-0.16*size,-0.55*size);
   s.lineTo(-0.16*size,-0.85*size); s.lineTo(0.16*size,-0.85*size);
   s.lineTo(0.16*size,-0.55*size); s.lineTo(0.75*size,-0.55*size);
-  s.lineTo(0.25*size,0.25*size); s.lineTo(0.45*size,0.25*size); s.closePath();
+  s.lineTo(0.30*size,-0.05*size); s.lineTo(0.55*size,-0.05*size);
+  s.lineTo(0.18*size,0.45*size); s.lineTo(0.35*size,0.45*size); s.closePath();
   return new THREE.ShapeGeometry(s);
 }
 function iceShape(shape) {
@@ -82,13 +84,20 @@ export class Minimap {
     this.camera.up.set(0, 0, -1);
     this.camera.layers.enable(ICON_LAYER);
     this.center = new THREE.Vector3();
+    this.fullCenter = new THREE.Vector3();
+    this.fullRange = FULL_RANGE;
+    this.fullHalfSize = new THREE.Vector2(FULL_RANGE, FULL_RANGE);
     this.full = false;
     const s = RANGE * 0.07;          // icon size in metres (about 8 px)
     this.icons = {
-      playerBack: icon(arrowShape(s * 1.35), 0x1a1a1a, 30), player: icon(arrowShape(s), 0x19b66b, 31),
+      playerBack: icon(treeShape(1.2), 0x102d21, 1000), player: icon(treeShape(1), 0x19e879, 1001),
       ballBack: icon(new THREE.CircleGeometry(s * 0.55, 12), 0x1a1a1a, 20), ball: icon(new THREE.CircleGeometry(s * 0.4, 12), 0xe61a10, 21),
       target: icon(new THREE.RingGeometry(s * 0.45, s * 0.6, 20), 0x33ff66, 19),
     };
+    // Ice and delivery sprites use the transparent pass, which follows opaque
+    // meshes regardless of renderOrder. Draw the player in that same pass last.
+    this.icons.playerBack.material.transparent = true;
+    this.icons.player.material.transparent = true;
     const wedgeGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
     this.wedge = new THREE.LineSegments(wedgeGeo, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
     this.wedge.renderOrder = 18;
@@ -112,6 +121,30 @@ export class Minimap {
     for (const m of [...Object.values(this.icons), this.wedge]) scene.add(m);
   }
 
+  fitVillage(props) {
+    // Exclude the ground, moving villagers and distant light halos from framing.
+    const bounds = new THREE.Box3();
+    for (const { obj, box } of props) {
+      if (!obj.userData.ambient) bounds.union(box);
+    }
+    if (bounds.isEmpty()) return;
+    bounds.getCenter(this.fullCenter).setY(0);
+    const size = bounds.getSize(new THREE.Vector3());
+    this.fullRange = Math.max(size.x, size.z) / 2 + 2;
+    this.fullHalfSize.set(size.x / 2 + 2, size.z / 2 + 2);
+  }
+
+  get range() {
+    if (!this.full) return RANGE;
+    const r = this.rect();
+    return Math.max(this.fullHalfSize.x, this.fullHalfSize.y * r.width / r.height);
+  }
+
+  get rangeZ() {
+    const r = this.rect();
+    return this.range * r.height / r.width;
+  }
+
   setDeliveryTargets(targets) {
     for (const marker of this.deliveryMarkers ?? []) this.scene.remove(marker);
     this.deliveryMarkers = targets.map(({ position, texture }) => {
@@ -128,17 +161,22 @@ export class Minimap {
   }
 
   rect() {   // window CSS pixels, origin top-left
-    return { left: innerWidth - MARGIN - SIZE, top: MARGIN };
+    const scale = this.full ? Math.max(0.01, Math.min(1,
+      (innerWidth - 2 * MARGIN) / 500, (innerHeight - 2 * MARGIN - 52) / 390)) : 1;
+    const width = this.full ? Math.round(500 * scale) : SIZE;
+    const height = this.full ? Math.round(390 * scale) : SIZE;
+    return { left: innerWidth - MARGIN - width, top: MARGIN, width, height };
   }
   contains(mx, my) {
     const r = this.rect();
-    return mx >= r.left && mx < r.left + SIZE && my >= r.top && my < r.top + SIZE;
+    return mx >= r.left && mx < r.left + r.width && my >= r.top && my < r.top + r.height;
   }
   toWorld(mx, my) {          // window pixel inside the map -> point on the ground
     const r = this.rect();
-    const u = (mx - r.left) / SIZE, v = (my - r.top) / SIZE;
-    const range = this.full ? FULL_RANGE : RANGE;
-    return new THREE.Vector3(this.center.x - range + 2 * range * u, 0, this.center.z - range + 2 * range * v);
+    const u = (mx - r.left) / r.width, v = (my - r.top) / r.height;
+    const range = this.range;
+    const rangeZ = this.rangeZ;
+    return new THREE.Vector3(this.center.x - range + 2 * range * u, 0, this.center.z - rangeZ + 2 * rangeZ * v);
   }
 
   place(m, p, heading = null) {
@@ -147,13 +185,19 @@ export class Minimap {
   }
 
   update({ player, ball, walkTarget, mainCamera, camYaw }) {
-    this.center.set(this.full ? 0 : player.pos.x, 0, this.full ? 0 : player.pos.z);
-    const range = this.full ? FULL_RANGE : RANGE;
-    Object.assign(this.camera,{left:-range,right:range,top:range,bottom:-range});
+    this.center.copy(this.full ? this.fullCenter : player.pos).setY(0);
+    const range = this.range;
+    const rangeZ = this.rangeZ;
+    Object.assign(this.camera,{left:-range,right:range,top:rangeZ,bottom:-rangeZ});
     this.camera.updateProjectionMatrix();
     this.camera.position.set(this.center.x, 150, this.center.z);
     this.camera.lookAt(this.center);
     const I = this.icons;
+    // Enlarge the full-map tree along with the reference-sized map panel.
+    const playerPixels = this.full ? 26 : 18.5;
+    const playerScale = 2 * rangeZ / this.rect().height * playerPixels / 1.85;
+    I.player.scale.setScalar(playerScale);
+    I.playerBack.scale.setScalar(playerScale);
     this.place(I.playerBack, player.pos, player.obj.rotation.y);
     this.place(I.player, player.pos, player.obj.rotation.y);
     const showBall = !ball.held;
@@ -174,14 +218,14 @@ export class Minimap {
 
   render(renderer) {
     const r = this.rect();
-    const x = r.left, y = innerHeight - r.top - SIZE;   // three.js viewports start at the bottom-left
+    const x = r.left, y = innerHeight - r.top - r.height;   // three.js viewports start at the bottom-left
     const border = 3;
     renderer.setScissorTest(true);
-    renderer.setScissor(x - border, y - border, SIZE + 2 * border, SIZE + 2 * border);
+    renderer.setScissor(x - border, y - border, r.width + 2 * border, r.height + 2 * border);
     renderer.setClearColor(0x1f2924, 1);
     renderer.clear();
-    renderer.setViewport(x, y, SIZE, SIZE);
-    renderer.setScissor(x, y, SIZE, SIZE);
+    renderer.setViewport(x, y, r.width, r.height);
+    renderer.setScissor(x, y, r.width, r.height);
     const fog = this.scene.fog;
     this.scene.fog = null;                                // no fog from 80 m above
     renderer.render(this.scene, this.camera);

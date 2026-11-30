@@ -13,11 +13,12 @@ import { ICE_PATCHES, onIce } from './ice.js?v=park-ice-20261128-4';
 import { buildIce } from './iceMaterial.js?v=park-ice-20261128-4';
 import { snowMaterial, snowProfile } from './snowMaterial.js';
 import { Ball, makeCollider, mouseRay, rayAABB, rayGround } from './physics.js';
-import { Minimap, RANGE, FULL_RANGE, SIZE, deliveryStarTexture } from './minimap.js?v=playtest-1';
+import { Minimap, deliveryStarTexture } from './minimap.js?v=player-overlay-20261130-5';
 import { Sound } from './sound.js';
 import { Music } from './music.js?v=details-20261128-4';
 import { DeliveryEffects } from './deliveryEffects.js';
 import { dressSanta } from './santaAppearance.js?v=playtest-20261128-2';
+import { HouseVisibility } from './houseVisibility.js?v=tree-occlusion-20261130-4';
 
 const MODELS = '../assets/models/';
 const params = new URLSearchParams(location.search);   // test options: cam, demo, t
@@ -352,23 +353,24 @@ function select(obj) {
 }
 
 const minimap = new Minimap(scene);
+minimap.fitVillage(props);
 const mapToggle = document.getElementById('map-toggle');
+function positionMapToggle() {
+  if (mapToggle) mapToggle.style.top = `${minimap.rect().top + minimap.rect().height + 8}px`;
+}
+addEventListener('resize', positionMapToggle);
+positionMapToggle();
 mapToggle?.addEventListener('click', () => {
   minimap.full = !minimap.full;
   mapToggle.textContent = minimap.full ? '확대 보기' : '전체 보기';
   mapToggle.setAttribute('aria-pressed', String(minimap.full));
+  positionMapToggle();
 });
 
 // Choose five distinct suburban houses for this run.
 const houses = props.filter(({ obj }) => obj.name.startsWith('building-type-'));
-for (const home of houses) home.obj.traverse(part => {
-  if (!part.isMesh) return;
-  part.material = Array.isArray(part.material) ? part.material.map(m => m.clone()) : part.material.clone();
-  for (const material of (Array.isArray(part.material) ? part.material : [part.material])) {
-    material.transparent = true;
-    material.depthWrite = false;
-  }
-});
+const houseVisibility = new HouseVisibility(props.filter(({ obj }) =>
+  obj.userData.deliveryHome || obj.name.startsWith('tree')));
 for (let i = houses.length - 1; i > 0; i--) {
   const j = Math.floor(Math.random() * (i + 1));
   [houses[i], houses[j]] = [houses[j], houses[i]];
@@ -683,22 +685,7 @@ function updateCamera(dt) {
     .multiplyScalar(cam.dist).add(cam.target);
   camera.lookAt(cam.target);
   camera.updateMatrixWorld();
-  // Fade a house when its volume blocks the line between camera and player.
-  const sight = player.pos.clone().add(new THREE.Vector3(0,1.4,0));
-  for (const home of houses) {
-    const inside = home.box.containsPoint(camera.position) || home.box.containsPoint(sight);
-    const hit = new THREE.Ray(camera.position, sight.clone().sub(camera.position).normalize()).intersectBox(home.box,new THREE.Vector3());
-    const occludes = inside || (hit && hit.distanceTo(camera.position) < camera.position.distanceTo(sight));
-    if (home.obj.userData.occludes === !!occludes) continue;
-    home.obj.userData.occludes = !!occludes;
-    home.obj.traverse(part => {
-      if (!part.isMesh) return;
-      const materials = Array.isArray(part.material) ? part.material : [part.material];
-      for (const material of materials) {
-        material.opacity = occludes ? 0.22 : 1;
-      }
-    });
-  }
+  houseVisibility.update(camera, player.pos);
   // keep the shadow camera centred on the player
   sun.target.position.copy(player.pos);
   sun.position.copy(player.pos).addScaledVector(sunDir, -60);
@@ -812,9 +799,9 @@ function demoStep(t, dt) {
     }
     if (e.mapclick) {                                   // click the minimap where that ground point is drawn
       const r = minimap.rect(), [x, z] = e.mapclick;
-      const range = minimap.full ? FULL_RANGE : RANGE;
-      click(r.left + (x - minimap.center.x + range) / (2 * range) * SIZE,
-        r.top + (z - minimap.center.z + range) / (2 * range) * SIZE);
+      const range = minimap.range;
+      click(r.left + (x - minimap.center.x + range) / (2 * range) * r.width,
+        r.top + (z - minimap.center.z + minimap.rangeZ) / (2 * minimap.rangeZ) * r.height);
     }
     if (e.cam) {
       camGoal = [THREE.MathUtils.degToRad(e.cam[0]), e.cam[1], e.cam[2]];
@@ -907,7 +894,9 @@ function step(dt) {
 
 function renderFrame() {
   renderer.render(scene, camera);
-  if (startedAt !== null && finishedTime === null) minimap.render(renderer);
+  if (startedAt !== null && finishedTime === null) {
+    houseVisibility.withOpaqueHouses(() => minimap.render(renderer));
+  }
 }
 
 const hudBal = document.getElementById('balance');
@@ -953,7 +942,7 @@ function updateHud() {
 const hudFps = document.getElementById('fps');
 // Compile the delivery particles while the loading screen is still visible.
 deliveryEffects.points.visible = true;
-await renderer.compileAsync(scene,camera);
+await houseVisibility.warmup(renderer,scene,camera);
 deliveryEffects.points.visible = false;
 startButton.disabled = showInstructions.disabled = false;
 startButton.textContent = '게임 시작';
