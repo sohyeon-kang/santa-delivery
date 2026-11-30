@@ -8,7 +8,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, Player, headingOf, turnToward } from './actors.js';
 import { winterVillage, buildWinterHouse, clearHouseEdges, decorateVillage, winterRoadMaterial, GIFT_TREE_POSITIONS } from './village.js?v=details-20261128-4';
 import { createVillagers } from './villagers.js';
-import { SantaPlayer, SANTA_SCALE, makeGift, setGiftModels, withCarryClips } from './santa.js?v=details-20261128-4';
+import { SantaPlayer, SANTA_SCALE, makeGift, setGiftModels, withCarryClips } from './santa.js?v=run-limit-20261130-10';
 import { ICE_PATCHES, onIce } from './ice.js?v=park-ice-20261128-4';
 import { buildIce } from './iceMaterial.js?v=park-ice-20261128-4';
 import { snowMaterial, snowProfile } from './snowMaterial.js';
@@ -18,7 +18,7 @@ import { Sound } from './sound.js';
 import { Music } from './music.js?v=details-20261128-4';
 import { DeliveryEffects } from './deliveryEffects.js';
 import { dressSanta } from './santaAppearance.js?v=playtest-20261128-2';
-import { HouseVisibility } from './houseVisibility.js?v=tree-occlusion-20261130-4';
+import { HouseVisibility } from './houseVisibility.js?v=tree-material-20261130-11';
 
 const MODELS = '../assets/models/';
 const params = new URLSearchParams(location.search);   // test options: cam, demo, t
@@ -147,8 +147,6 @@ setGiftModels(await Promise.all(giftFiles.map(async name =>
 const props = await Promise.all(winterVillage(data)
   .filter(({ model }) => !/^nature-kit\/(grass_|flower_)/.test(model))
   .map((desc) => place(desc, true)));
-const santaVillager = props.find(({obj}) => obj.name === 'character-male-a');
-if (santaVillager) dressSanta(santaVillager.obj, {beard:true});
 // world-space AABBs (rest pose): picking, and ground-plane colliders (see physics.js)
 for (const p of props) { p.obj.updateMatrixWorld(true); p.box = new THREE.Box3().setFromObject(p.obj); }
 const homeFootprints = props.filter(({obj}) => obj.userData.deliveryHome).map(({box}) => box);
@@ -217,8 +215,10 @@ async function makeGuidePortraits() {
   const key = new THREE.DirectionalLight('#ffffff',2.2);
   key.position.set(3,5,7); portraitScene.add(key);
   const portraitCamera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,100);
+  const santaPortrait = SkeletonUtils.clone((await loadGLB('mini-characters/character-male-a.glb')).scene);
+  dressSanta(santaPortrait, {beard:true});
   const sources = [
-    [santaVillager?.obj ?? p.obj,['.santa-portrait']],
+    [santaPortrait,['.santa-portrait']],
     [(await loadGLB('holiday-kit/snowman-hat.glb')).scene,['#instruction-character[data-guide="snowman.png"]']],
     [(await loadGLB('cube-pets/animal-deer.glb')).scene,['#instruction-character[data-guide="deer.png"]']],
     [(await loadGLB('holiday-kit/gingerbread-man.glb')).scene,['#instruction-character[data-guide="gingerbread.png"]']],
@@ -370,8 +370,8 @@ mapToggle?.addEventListener('click', () => {
   positionMapToggle();
 });
 
-// Choose five distinct suburban houses for this run.
-const houses = props.filter(({ obj }) => obj.name.startsWith('building-type-'));
+// Choose five distinct homes, including the six homes along the east/west streets.
+const houses = props.filter(({ obj }) => obj.userData.deliveryHome);
 const houseVisibility = new HouseVisibility(props.filter(({ obj }) =>
   obj.userData.deliveryHome || obj.name.startsWith('tree')));
 for (let i = houses.length - 1; i > 0; i--) {
@@ -432,7 +432,7 @@ const automated = params.has('t') || params.has('demo');
 let startedAt = automated ? performance.now() : null;
 let finishedTime = null;
 const elapsedSeconds = () => startedAt === null ? 0 : (performance.now()-startedAt)/1000;
-const TIME_LIMIT = 5 * 60;
+const TIME_LIMIT = 3 * 60;
 const formatTime = seconds => `${Math.floor(seconds / 60)}분 ${Math.floor(seconds % 60)}초`;
 const ending = document.getElementById('ending');
 const celebration = document.getElementById('celebration');
@@ -483,7 +483,7 @@ function beginGame() {
 startButton.addEventListener('click',beginGame);
 const instructionPages = [
   ['<em class="gift-word">선물</em>부터 챙겨요!', '트리 아래 <strong class="red-word">선물</strong> 가까이에서 <kbd>Space</kbd> 또는 <strong class="green-word">클릭</strong>으로 주워요.'],
-  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
+  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> 3초 동안 계속 달리면 넘어져요. <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
   ['<em class="gift-word">별빛</em>을 따라 선물을 전해요!', '별이 뜬 집 앞에서 <kbd>Space</kbd> 또는 집을 <strong class="green-word">클릭</strong>하세요.'],
 ];
 let instructionPage = 0;
@@ -595,6 +595,10 @@ function distanceToHome({ box }) {
   const z = Math.max(box.min.z - player.pos.z, 0, player.pos.z - box.max.z);
   return Math.hypot(x, z);
 }
+function homeFrontPoint(home, localZ, height = 0) {
+  // Every winter house has its door on local +Z, including the rotated side homes.
+  return home.obj.localToWorld(new THREE.Vector3(0, 0, localZ)).setY(height);
+}
 function deliverTo(target) {
   if (target && deliveredHomes.has(target) && distanceToHome(target) <= 2) {
     notify('이미 선물한 집이에요','아직 별이 뜬 집으로 가세요',4,4);
@@ -603,12 +607,7 @@ function deliverTo(target) {
   if (!target || pendingDelivery || deliveredHomes.has(target) || !player.carry || player.balance.locked || distanceToHome(target) > 2) return false;
   const gift = player.gifts.removeTop(scene);
   const start = gift.position.clone();
-  const north = target.obj.position.z < 0;
-  const finish = new THREE.Vector3(
-    THREE.MathUtils.clamp(player.pos.x, target.box.min.x + 0.5, target.box.max.x - 0.5),
-    gift.userData.halfHeight,
-    north ? target.box.max.z + 0.35 : target.box.min.z - 0.35,
-  );
+  const finish = homeFrontPoint(target, 3.65, gift.userData.halfHeight);
   const handoff = start.clone().addScaledVector(
     finish.clone().sub(player.pos).setY(0).normalize(), 0.35);
   handoff.y += 0.12;
@@ -679,8 +678,7 @@ function click(mx, my) {
   } else if (best && deliveryTargets.some(target => target.obj === best)) {
     const target = deliveryTargets.find(home => home.obj === best);
     if (!deliverTo(target) && !deliveredHomes.has(target)) {
-      walkTarget = new THREE.Vector3(target.obj.position.x, 0,
-        target.box[target.obj.position.z < 0 ? 'max' : 'min'].z + (target.obj.position.z < 0 ? 1 : -1));
+      walkTarget = homeFrontPoint(target, 4.5);
       stuck = 0;
     }
   } else {
@@ -947,7 +945,7 @@ function updateHud() {
   }
   const wobbling = player.balance.state === 'WOBBLE';
   const danger=document.getElementById('danger-warning');
-  const warning=wobbling?'휘청! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
+  const warning=wobbling?'휘청! Shift를 떼세요':player.balance.runTime>=2?'오래 달리면 넘어져요! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
   danger.hidden=!warning||startedAt===null||finishedTime!==null;
   setText(document.getElementById('danger-text'),warning);
   guideText.hidden = !instruction;

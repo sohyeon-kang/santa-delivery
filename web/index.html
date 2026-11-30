@@ -88,7 +88,7 @@
 </div>
 <div id="game-hud" class="wood-panel" hidden>
   <strong>전달 <span id="delivery-count">0 / 5</span></strong>
-  <span>남은 시간 <b id="elapsed-time">5분 0초</b></span>
+  <span>남은 시간 <b id="elapsed-time">3분 0초</b></span>
   <section id="guide" hidden aria-label="선물 전달 안내" aria-live="polite"><strong id="guide-title">트리 아래 선물을 주우세요</strong><p id="guide-text">가까이에서 Space 또는 클릭</p></section>
 </div>
 <div id="delivery-notice" class="wood-panel" role="status" aria-live="polite" hidden>선물 전달 완료!</div>
@@ -158,6 +158,6 @@
   addEventListener('unhandledrejection', (e) => showError(e.reason?.message ?? e.reason));
   if (location.protocol === 'file:') showError('run a local server (see README) instead of opening the file directly');
 </script>
-<script type="module" src="./main.js?v=ending-bubble-20261130-6"></script>
+<script type="module" src="./main.js?v=tree-material-20261130-11"></script>
 </body>
 </html>

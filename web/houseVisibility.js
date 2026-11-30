@@ -5,12 +5,15 @@ import * as THREE from 'three';
 export class HouseVisibility {
   constructor(homes) {
     this.homes = homes.map(home => {
+      const isTree = home.obj.name.startsWith('tree');
       const parts = [];
       home.obj.traverse(part => {
         if (!part.isMesh) return;
         const prepare = material => {
           // Retain the original so garland animation and custom snow hooks survive.
-          const opaque = material;
+          const opaque = isTree ? material.clone() : material;
+          opaque.onBeforeCompile = material.onBeforeCompile;
+          opaque.customProgramCacheKey = material.customProgramCacheKey;
           opaque.transparent = false;
           opaque.depthTest = opaque.depthWrite = true;
           opaque.opacity = 1;
@@ -21,6 +24,7 @@ export class HouseVisibility {
           faded.transparent = true;
           faded.depthWrite = false;
           faded.opacity = 0.12;
+          if (isTree) faded.forceSinglePass = true;
           return { opaque, faded };
         };
         const variants = (Array.isArray(part.material) ? part.material : [part.material]).map(prepare);
@@ -28,10 +32,13 @@ export class HouseVisibility {
         parts.push({ mesh: part, variants,
           opaque: Array.isArray(part.material) ? opaque : opaque[0],
           faded: Array.isArray(part.material) ? faded : faded[0] });
+        // Layered double-sided foliage can shadow itself almost black at close
+        // range. Keep its ground shadow while lighting the atlas normally.
+        if (isTree) part.receiveShadow = false;
       });
       home.obj.updateWorldMatrix(true, true);
       const state = { ...home, parts, meshes: parts.map(part => part.mesh),
-        isTree: home.obj.name.startsWith('tree'), faded: false };
+        isTree, faded: false };
       this.setFaded(state, false);
       return state;
     });
