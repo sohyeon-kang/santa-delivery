@@ -48,7 +48,7 @@
   #ending small { display: block; margin-top: 16px; color: #fff; }
   #ending small a { color: #fff; }
 </style>
-<link rel="stylesheet" href="./ui.css?v=playtest-20261128-14">
+<link rel="stylesheet" href="./ui.css?v=ending-compact-20261130-7">
 <script type="importmap">
 {
   "imports": {
@@ -95,14 +95,33 @@
 <button id="preview-ending" type="button" hidden>엔딩 미리보기 (폭죽·소리)</button>
 <div id="ending" hidden role="dialog" aria-modal="true" aria-labelledby="ending-title">
   <div id="celebration" aria-hidden="true"></div>
-  <div id="ending-panel" class="wood-panel">
+  <svg width="0" height="0" aria-hidden="true" class="gift-filter-defs"><defs>
+    <filter id="gift-outline" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="expanded"/>
+      <feComposite in="expanded" in2="SourceAlpha" operator="out" result="outline"/>
+      <feFlood flood-color="#8b9da5"/>
+      <feComposite in2="outline" operator="in"/>
+    </filter>
+  </defs></svg>
+  <div id="ending-panel">
     <div class="santa-avatar ending-avatar"><img src="../assets/ui/guide/santa-npc.png" alt="답장을 보낸 산타" class="santa-portrait"></div>
+    <section class="ending-bubble">
     <h1 id="ending-title">산타에게서 답장이 왔어요</h1>
-    <p id="ending-letter">호호! 덕분에 아이들에게 선물이 모두 도착했구나.<br>미끄러운 길을 지나 다섯 집에 전해 주느라 정말 수고했단다, 꼬마산타야.<br>이건 너를 위해 준비한 선물이란다. 메리 크리스마스!</p>
-    <div id="result-count">전달 <strong id="final-deliveries">5 / 5</strong></div>
+    <div id="ending-letter"></div>
+    <div id="result-count">
+      <span id="final-deliveries" class="sr-only">5개 중 5개 전달</span>
+      <ol id="result-gifts" aria-labelledby="final-deliveries">
+        <li><img data-result-gift="0" alt=""></li>
+        <li><img data-result-gift="1" alt=""></li>
+        <li><img data-result-gift="2" alt=""></li>
+        <li><img data-result-gift="3" alt=""></li>
+        <li><img data-result-gift="4" alt=""></li>
+      </ol>
+    </div>
     <div class="result-time">걸린 시간 <b id="final-time">-</b></div>
     <button id="play-again" class="game-button" type="button">다시 선물하러 가기</button>
     <div class="music-credits"></div>
+    </section>
   </div>
 </div>
 <div id="hud">
@@ -139,6 +158,6 @@
   addEventListener('unhandledrejection', (e) => showError(e.reason?.message ?? e.reason));
   if (location.protocol === 'file:') showError('run a local server (see README) instead of opening the file directly');
 </script>
-<script type="module" src="./main.js?v=player-overlay-20261130-5"></script>
+<script type="module" src="./main.js?v=ending-bubble-20261130-6"></script>
 </body>
 </html>

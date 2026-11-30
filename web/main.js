@@ -222,6 +222,9 @@ async function makeGuidePortraits() {
     [(await loadGLB('holiday-kit/snowman-hat.glb')).scene,['#instruction-character[data-guide="snowman.png"]']],
     [(await loadGLB('cube-pets/animal-deer.glb')).scene,['#instruction-character[data-guide="deer.png"]']],
     [(await loadGLB('holiday-kit/gingerbread-man.glb')).scene,['#instruction-character[data-guide="gingerbread.png"]']],
+    ...await Promise.all(giftFiles.map(async (name, index) => [
+      (await loadGLB('holiday-kit/' + name + '.glb')).scene, [`[data-result-gift="${index}"]`],
+    ])),
   ];
   const portraits = new Map();
   for (const [source, selectors] of sources) {
@@ -237,11 +240,11 @@ async function makeGuidePortraits() {
     portraitCamera.lookAt(center); portraitCamera.updateProjectionMatrix();
     portraitRenderer.render(portraitScene,portraitCamera);
     portraits.set(selectors[0],portraitRenderer.domElement.toDataURL('image/png'));
+    for (const img of document.querySelectorAll(selectors.join(','))) img.src = portraits.get(selectors[0]);
     portraitScene.remove(model);
   }
   portraitRenderer.dispose();
   portraitRenderer.forceContextLoss();
-  for (const img of document.querySelectorAll('.santa-portrait')) img.src = portraits.get('.santa-portrait');
   return portraits;
 }
 const guidePortraits = makeGuidePortraits().catch(error => { console.warn('portrait fallback:',error); return new Map(); });
@@ -551,10 +554,27 @@ function celebrate() {
 function showEnding() {
   if (finishedTime !== null) return;
   finishedTime = elapsedSeconds();
-  if (deliveredHomes.size < 5) {
-    document.getElementById('ending-letter').innerHTML = '괜찮단다, 꼬마산타야. 미끄러운 길에서 선물을 전하느라 애썼구나.<br>아직 기다리는 집이 있지만, 네가 전해 준 선물은 아이들에게 큰 기쁨이 되었을 거야.<br>잠깐 쉬었다가 다시 도전해 보겠니?';
-    document.getElementById('final-deliveries').textContent = `${deliveredHomes.size} / 5`;
-  }
+  const complete = deliveredHomes.size === 5;
+  const lines = complete ? [
+    '호호! 덕분에 아이들에게 선물이 모두 도착했구나.',
+    '미끄러운 길을 지나 다섯 집에 전해 주느라 정말 수고했단다, 꼬마산타야.',
+    '이건 너를 위해 준비한 선물이란다. 메리 크리스마스!',
+  ] : [
+    '괜찮단다, 꼬마산타야. 미끄러운 길에서 선물을 전하느라 애썼구나.',
+    '아직 기다리는 집이 있지만, 네가 전해 준 선물은 아이들에게 큰 기쁨이 되었을 거야.',
+    '잠깐 쉬었다가 다시 도전해 보겠니?',
+  ];
+  document.getElementById('ending-letter').replaceChildren(...lines.map(text => {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    return paragraph;
+  }));
+  document.getElementById('final-deliveries').textContent = `5개 중 ${deliveredHomes.size}개 전달`;
+  document.querySelectorAll('#result-gifts li').forEach((item, index) => {
+    const delivered = index < deliveredHomes.size;
+    item.classList.toggle('delivered', delivered);
+    item.setAttribute('aria-label', `${index + 1}번째 선물: ${delivered ? '전달 완료' : '미전달'}`);
+  });
   document.getElementById('final-time').textContent = formatTime(finishedTime);
   ending.hidden = false;
   startOverlay.hidden = gameHud.hidden = guide.hidden = true;
@@ -943,6 +963,7 @@ const hudFps = document.getElementById('fps');
 // Compile the delivery particles while the loading screen is still visible.
 deliveryEffects.points.visible = true;
 await houseVisibility.warmup(renderer,scene,camera);
+await guidePortraits;
 deliveryEffects.points.visible = false;
 startButton.disabled = showInstructions.disabled = false;
 startButton.textContent = '게임 시작';
