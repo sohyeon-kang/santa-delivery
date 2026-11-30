@@ -55,6 +55,7 @@ export class Balance {
   static SURFACE_TRIGGER = { snow: [4.5, -0.3], white: [3.5, 0.2], colored: [2.5, 0.7] };
   static SURFACE_WINDOW = { snow: 1.2, white: 0.8, colored: 0.5 };
   static GETUP_TIME = 0.4;
+  static RUN_LIMIT = 3;                       // continuous running, on any surface
   static OVERLOAD_TIME = 1.5;                   // s between drops when carrying 4 or more
   static SWAY = { 0: 0, 3: 0.07, 4: 0.14 };     // rad, idle sway amplitude by load
   static WOBBLE_SWAY = 0.35;                    // rad
@@ -65,20 +66,31 @@ export class Balance {
     this.timer = 0;
     this.clock = 0;
     this.overload = 0;
+    this.runTime = 0;
     this.recovered = 0;       // counters for the success criteria (10 tries)
     this.fell = 0;
     this.wobbleWindow = Balance.SURFACE_WINDOW.snow;
   }
   get locked() { return this.state === 'FALLEN' || this.state === 'GETUP'; }
-  setState(s) { this.state = s; this.timer = 0; }
+  setState(s) {
+    this.state = s;
+    this.timer = 0;
+    if (this.locked) this.runTime = 0;
+  }
 
   // returns { swayZ, pitchX, events } ; events: 'wobble', 'recover', 'fall', 'drop', 'getup'
-  update(dt, { iceType = 'snow', sprint, speed, turnCos, carry }) {
+  update(dt, { iceType = 'snow', sprint, speed, turnCos, carry, running = false }) {
     this.clock += dt;
     this.timer += dt;
     const events = [];
     const heavy = carry >= 3;
     const surface = Balance.SURFACE_TRIGGER[iceType] ? iceType : 'snow';
+    this.runTime = sprint && running && !this.locked ? this.runTime + dt : 0;
+    if (this.runTime >= Balance.RUN_LIMIT - 1e-9) {
+      this.setState('FALLEN');
+      this.fell++;
+      events.push('fall');
+    }
 
     switch (this.state) {
       case 'STEADY': {

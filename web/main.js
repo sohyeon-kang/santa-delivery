@@ -8,16 +8,17 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Animator, Player, headingOf, turnToward } from './actors.js';
 import { winterVillage, buildWinterHouse, clearHouseEdges, decorateVillage, winterRoadMaterial, GIFT_TREE_POSITIONS } from './village.js?v=details-20261128-4';
 import { createVillagers } from './villagers.js';
-import { SantaPlayer, SANTA_SCALE, makeGift, setGiftModels, withCarryClips } from './santa.js?v=details-20261128-4';
+import { SantaPlayer, SANTA_SCALE, makeGift, setGiftModels, withCarryClips } from './santa.js?v=run-limit-20261130-10';
 import { ICE_PATCHES, onIce } from './ice.js?v=park-ice-20261128-4';
 import { buildIce } from './iceMaterial.js?v=park-ice-20261128-4';
 import { snowMaterial, snowProfile } from './snowMaterial.js';
 import { Ball, makeCollider, mouseRay, rayAABB, rayGround } from './physics.js';
-import { Minimap, SIZE, deliveryStarTexture } from './minimap.js?v=minimap-fit-20261130';
+import { Minimap, deliveryStarTexture } from './minimap.js?v=player-overlay-20261130-5';
 import { Sound } from './sound.js';
 import { Music } from './music.js?v=details-20261128-4';
 import { DeliveryEffects } from './deliveryEffects.js';
 import { dressSanta } from './santaAppearance.js?v=playtest-20261128-2';
+import { HouseVisibility } from './houseVisibility.js?v=tree-material-20261130-11';
 
 const MODELS = '../assets/models/';
 const params = new URLSearchParams(location.search);   // test options: cam, demo, t
@@ -146,8 +147,6 @@ setGiftModels(await Promise.all(giftFiles.map(async name =>
 const props = await Promise.all(winterVillage(data)
   .filter(({ model }) => !/^nature-kit\/(grass_|flower_)/.test(model))
   .map((desc) => place(desc, true)));
-const santaVillager = props.find(({obj}) => obj.name === 'character-male-a');
-if (santaVillager) dressSanta(santaVillager.obj, {beard:true});
 // world-space AABBs (rest pose): picking, and ground-plane colliders (see physics.js)
 for (const p of props) { p.obj.updateMatrixWorld(true); p.box = new THREE.Box3().setFromObject(p.obj); }
 const homeFootprints = props.filter(({obj}) => obj.userData.deliveryHome).map(({box}) => box);
@@ -216,11 +215,16 @@ async function makeGuidePortraits() {
   const key = new THREE.DirectionalLight('#ffffff',2.2);
   key.position.set(3,5,7); portraitScene.add(key);
   const portraitCamera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,100);
+  const santaPortrait = SkeletonUtils.clone((await loadGLB('mini-characters/character-male-a.glb')).scene);
+  dressSanta(santaPortrait, {beard:true});
   const sources = [
-    [santaVillager?.obj ?? p.obj,['.santa-portrait']],
+    [santaPortrait,['.santa-portrait']],
     [(await loadGLB('holiday-kit/snowman-hat.glb')).scene,['#instruction-character[data-guide="snowman.png"]']],
     [(await loadGLB('cube-pets/animal-deer.glb')).scene,['#instruction-character[data-guide="deer.png"]']],
     [(await loadGLB('holiday-kit/gingerbread-man.glb')).scene,['#instruction-character[data-guide="gingerbread.png"]']],
+    ...await Promise.all(giftFiles.map(async (name, index) => [
+      (await loadGLB('holiday-kit/' + name + '.glb')).scene, [`[data-result-gift="${index}"]`],
+    ])),
   ];
   const portraits = new Map();
   for (const [source, selectors] of sources) {
@@ -236,11 +240,11 @@ async function makeGuidePortraits() {
     portraitCamera.lookAt(center); portraitCamera.updateProjectionMatrix();
     portraitRenderer.render(portraitScene,portraitCamera);
     portraits.set(selectors[0],portraitRenderer.domElement.toDataURL('image/png'));
+    for (const img of document.querySelectorAll(selectors.join(','))) img.src = portraits.get(selectors[0]);
     portraitScene.remove(model);
   }
   portraitRenderer.dispose();
   portraitRenderer.forceContextLoss();
-  for (const img of document.querySelectorAll('.santa-portrait')) img.src = portraits.get('.santa-portrait');
   return portraits;
 }
 const guidePortraits = makeGuidePortraits().catch(error => { console.warn('portrait fallback:',error); return new Map(); });
@@ -354,22 +358,22 @@ function select(obj) {
 const minimap = new Minimap(scene);
 minimap.fitVillage(props);
 const mapToggle = document.getElementById('map-toggle');
+function positionMapToggle() {
+  if (mapToggle) mapToggle.style.top = `${minimap.rect().top + minimap.rect().height + 8}px`;
+}
+addEventListener('resize', positionMapToggle);
+positionMapToggle();
 mapToggle?.addEventListener('click', () => {
   minimap.full = !minimap.full;
   mapToggle.textContent = minimap.full ? '확대 보기' : '전체 보기';
   mapToggle.setAttribute('aria-pressed', String(minimap.full));
+  positionMapToggle();
 });
 
-// Choose five distinct suburban houses for this run.
-const houses = props.filter(({ obj }) => obj.name.startsWith('building-type-'));
-for (const home of houses) home.obj.traverse(part => {
-  if (!part.isMesh) return;
-  part.material = Array.isArray(part.material) ? part.material.map(m => m.clone()) : part.material.clone();
-  for (const material of (Array.isArray(part.material) ? part.material : [part.material])) {
-    material.transparent = true;
-    material.depthWrite = false;
-  }
-});
+// Choose five distinct homes, including the six homes along the east/west streets.
+const houses = props.filter(({ obj }) => obj.userData.deliveryHome);
+const houseVisibility = new HouseVisibility(props.filter(({ obj }) =>
+  obj.userData.deliveryHome || obj.name.startsWith('tree')));
 for (let i = houses.length - 1; i > 0; i--) {
   const j = Math.floor(Math.random() * (i + 1));
   [houses[i], houses[j]] = [houses[j], houses[i]];
@@ -428,7 +432,7 @@ const automated = params.has('t') || params.has('demo');
 let startedAt = automated ? performance.now() : null;
 let finishedTime = null;
 const elapsedSeconds = () => startedAt === null ? 0 : (performance.now()-startedAt)/1000;
-const TIME_LIMIT = 5 * 60;
+const TIME_LIMIT = 3 * 60;
 const formatTime = seconds => `${Math.floor(seconds / 60)}분 ${Math.floor(seconds % 60)}초`;
 const ending = document.getElementById('ending');
 const celebration = document.getElementById('celebration');
@@ -479,7 +483,7 @@ function beginGame() {
 startButton.addEventListener('click',beginGame);
 const instructionPages = [
   ['<em class="gift-word">선물</em>부터 챙겨요!', '트리 아래 <strong class="red-word">선물</strong> 가까이에서 <kbd>Space</kbd> 또는 <strong class="green-word">클릭</strong>으로 주워요.'],
-  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
+  ['<em class="green-word">미끄러워도</em> 괜찮아요!', '<kbd>WASD</kbd>로 <strong>이동하고</strong> <kbd>Shift</kbd>로 <strong>달려요.</strong> 3초 동안 계속 달리면 넘어져요. <strong>휘청이면</strong> <kbd>Shift</kbd>를 떼어 버텨요.'],
   ['<em class="gift-word">별빛</em>을 따라 선물을 전해요!', '별이 뜬 집 앞에서 <kbd>Space</kbd> 또는 집을 <strong class="green-word">클릭</strong>하세요.'],
 ];
 let instructionPage = 0;
@@ -550,10 +554,27 @@ function celebrate() {
 function showEnding() {
   if (finishedTime !== null) return;
   finishedTime = elapsedSeconds();
-  if (deliveredHomes.size < 5) {
-    document.getElementById('ending-letter').innerHTML = '괜찮단다, 꼬마산타야. 미끄러운 길에서 선물을 전하느라 애썼구나.<br>아직 기다리는 집이 있지만, 네가 전해 준 선물은 아이들에게 큰 기쁨이 되었을 거야.<br>잠깐 쉬었다가 다시 도전해 보겠니?';
-    document.getElementById('final-deliveries').textContent = `${deliveredHomes.size} / 5`;
-  }
+  const complete = deliveredHomes.size === 5;
+  const lines = complete ? [
+    '호호! 덕분에 아이들에게 선물이 모두 도착했구나.',
+    '미끄러운 길을 지나 다섯 집에 전해 주느라 정말 수고했단다, 꼬마산타야.',
+    '이건 너를 위해 준비한 선물이란다. 메리 크리스마스!',
+  ] : [
+    '괜찮단다, 꼬마산타야. 미끄러운 길에서 선물을 전하느라 애썼구나.',
+    '아직 기다리는 집이 있지만, 네가 전해 준 선물은 아이들에게 큰 기쁨이 되었을 거야.',
+    '잠깐 쉬었다가 다시 도전해 보겠니?',
+  ];
+  document.getElementById('ending-letter').replaceChildren(...lines.map(text => {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    return paragraph;
+  }));
+  document.getElementById('final-deliveries').textContent = `5개 중 ${deliveredHomes.size}개 전달`;
+  document.querySelectorAll('#result-gifts li').forEach((item, index) => {
+    const delivered = index < deliveredHomes.size;
+    item.classList.toggle('delivered', delivered);
+    item.setAttribute('aria-label', `${index + 1}번째 선물: ${delivered ? '전달 완료' : '미전달'}`);
+  });
   document.getElementById('final-time').textContent = formatTime(finishedTime);
   ending.hidden = false;
   startOverlay.hidden = gameHud.hidden = guide.hidden = true;
@@ -574,6 +595,10 @@ function distanceToHome({ box }) {
   const z = Math.max(box.min.z - player.pos.z, 0, player.pos.z - box.max.z);
   return Math.hypot(x, z);
 }
+function homeFrontPoint(home, localZ, height = 0) {
+  // Every winter house has its door on local +Z, including the rotated side homes.
+  return home.obj.localToWorld(new THREE.Vector3(0, 0, localZ)).setY(height);
+}
 function deliverTo(target) {
   if (target && deliveredHomes.has(target) && distanceToHome(target) <= 2) {
     notify('이미 선물한 집이에요','아직 별이 뜬 집으로 가세요',4,4);
@@ -582,12 +607,7 @@ function deliverTo(target) {
   if (!target || pendingDelivery || deliveredHomes.has(target) || !player.carry || player.balance.locked || distanceToHome(target) > 2) return false;
   const gift = player.gifts.removeTop(scene);
   const start = gift.position.clone();
-  const north = target.obj.position.z < 0;
-  const finish = new THREE.Vector3(
-    THREE.MathUtils.clamp(player.pos.x, target.box.min.x + 0.5, target.box.max.x - 0.5),
-    gift.userData.halfHeight,
-    north ? target.box.max.z + 0.35 : target.box.min.z - 0.35,
-  );
+  const finish = homeFrontPoint(target, 3.65, gift.userData.halfHeight);
   const handoff = start.clone().addScaledVector(
     finish.clone().sub(player.pos).setY(0).normalize(), 0.35);
   handoff.y += 0.12;
@@ -658,8 +678,7 @@ function click(mx, my) {
   } else if (best && deliveryTargets.some(target => target.obj === best)) {
     const target = deliveryTargets.find(home => home.obj === best);
     if (!deliverTo(target) && !deliveredHomes.has(target)) {
-      walkTarget = new THREE.Vector3(target.obj.position.x, 0,
-        target.box[target.obj.position.z < 0 ? 'max' : 'min'].z + (target.obj.position.z < 0 ? 1 : -1));
+      walkTarget = homeFrontPoint(target, 4.5);
       stuck = 0;
     }
   } else {
@@ -684,22 +703,7 @@ function updateCamera(dt) {
     .multiplyScalar(cam.dist).add(cam.target);
   camera.lookAt(cam.target);
   camera.updateMatrixWorld();
-  // Fade a house when its volume blocks the line between camera and player.
-  const sight = player.pos.clone().add(new THREE.Vector3(0,1.4,0));
-  for (const home of houses) {
-    const inside = home.box.containsPoint(camera.position) || home.box.containsPoint(sight);
-    const hit = new THREE.Ray(camera.position, sight.clone().sub(camera.position).normalize()).intersectBox(home.box,new THREE.Vector3());
-    const occludes = inside || (hit && hit.distanceTo(camera.position) < camera.position.distanceTo(sight));
-    if (home.obj.userData.occludes === !!occludes) continue;
-    home.obj.userData.occludes = !!occludes;
-    home.obj.traverse(part => {
-      if (!part.isMesh) return;
-      const materials = Array.isArray(part.material) ? part.material : [part.material];
-      for (const material of materials) {
-        material.opacity = occludes ? 0.22 : 1;
-      }
-    });
-  }
+  houseVisibility.update(camera, player.pos);
   // keep the shadow camera centred on the player
   sun.target.position.copy(player.pos);
   sun.position.copy(player.pos).addScaledVector(sunDir, -60);
@@ -814,8 +818,8 @@ function demoStep(t, dt) {
     if (e.mapclick) {                                   // click the minimap where that ground point is drawn
       const r = minimap.rect(), [x, z] = e.mapclick;
       const range = minimap.range;
-      click(r.left + (x - minimap.center.x + range) / (2 * range) * SIZE,
-        r.top + (z - minimap.center.z + range) / (2 * range) * SIZE);
+      click(r.left + (x - minimap.center.x + range) / (2 * range) * r.width,
+        r.top + (z - minimap.center.z + minimap.rangeZ) / (2 * minimap.rangeZ) * r.height);
     }
     if (e.cam) {
       camGoal = [THREE.MathUtils.degToRad(e.cam[0]), e.cam[1], e.cam[2]];
@@ -908,7 +912,9 @@ function step(dt) {
 
 function renderFrame() {
   renderer.render(scene, camera);
-  if (startedAt !== null && finishedTime === null) minimap.render(renderer);
+  if (startedAt !== null && finishedTime === null) {
+    houseVisibility.withOpaqueHouses(() => minimap.render(renderer));
+  }
 }
 
 const hudBal = document.getElementById('balance');
@@ -939,7 +945,7 @@ function updateHud() {
   }
   const wobbling = player.balance.state === 'WOBBLE';
   const danger=document.getElementById('danger-warning');
-  const warning=wobbling?'휘청! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
+  const warning=wobbling?'휘청! Shift를 떼세요':player.balance.runTime>=2?'오래 달리면 넘어져요! Shift를 떼세요':player.carry>=4&&!player.balance.locked?'선물이 떨어져요!':'';
   danger.hidden=!warning||startedAt===null||finishedTime!==null;
   setText(document.getElementById('danger-text'),warning);
   guideText.hidden = !instruction;
@@ -954,7 +960,8 @@ function updateHud() {
 const hudFps = document.getElementById('fps');
 // Compile the delivery particles while the loading screen is still visible.
 deliveryEffects.points.visible = true;
-await renderer.compileAsync(scene,camera);
+await houseVisibility.warmup(renderer,scene,camera);
+await guidePortraits;
 deliveryEffects.points.visible = false;
 startButton.disabled = showInstructions.disabled = false;
 startButton.textContent = '게임 시작';
