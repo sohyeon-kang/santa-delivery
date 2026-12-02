@@ -624,7 +624,8 @@ function finishDelivery({ target, gift, finish }) {
   deliveredHomes.add(target);
   const index = deliveryTargets.indexOf(target);
   targetMarkers[index].star.visible = false;
-  targetMarkers[index].light.visible = false;
+  // Keep the light count stable: hiding a light recompiles all lit materials.
+  targetMarkers[index].light.intensity = 0;
   targetMarkers[index].groundGlow.visible = false;
   minimap.deliveryMarkers[index].visible = false;
   deliveryNoticeTime = 3.0;
@@ -903,7 +904,9 @@ function step(dt) {
   if (walkTarget) marker.position.copy(walkTarget).setY(0.02);
   const targetGlow = 0.75 + 0.25 * Math.sin(simT * 3);
   glowGroundMaterial.uniforms.uGlow.value = targetGlow;
-  for (const { light } of targetMarkers) light.intensity = 80 * targetGlow;
+  targetMarkers.forEach(({ light }, index) => {
+    light.intensity = deliveredHomes.has(deliveryTargets[index]) ? 0 : 80 * targetGlow;
+  });
   updateCamera(dt);
   // third-person games put the ears on the character and turn them with the camera
   sound.setListener(up(player.pos, 1.4), camera.quaternion);
