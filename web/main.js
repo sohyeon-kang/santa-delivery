@@ -368,6 +368,7 @@ mapToggle?.addEventListener('click', () => {
   mapToggle.textContent = minimap.full ? '확대 보기' : '전체 보기';
   mapToggle.setAttribute('aria-pressed', String(minimap.full));
   positionMapToggle();
+  renderer.domElement.focus({ preventScroll: true });
 });
 
 // Choose five distinct homes, including the six homes along the east/west streets.
@@ -746,7 +747,7 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (finishedTime !== null) return;
   keys.add(e.code);
-  if (e.code === 'KeyB') colliderView.visible = !colliderView.visible;
+  if (debugIceShortcut && e.code === 'KeyB' && !e.repeat) colliderView.visible = !colliderView.visible;
   if (e.code === 'KeyF' && !e.repeat) player.throw(ball, camForward());
   if (e.code === 'KeyE' && !e.repeat) player.wave();
   // ---- spike test keys (remove or hide before submission)
