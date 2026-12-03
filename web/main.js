@@ -19,6 +19,7 @@ import { Music } from './music.js?v=details-20261128-4';
 import { DeliveryEffects } from './deliveryEffects.js';
 import { dressSanta } from './santaAppearance.js?v=playtest-20261128-2';
 import { HouseVisibility } from './houseVisibility.js?v=tree-material-20261130-11';
+import { chooseGiftSpawn } from './giftSpawn.js?v=random-20261204-1';
 
 const MODELS = '../assets/models/';
 const params = new URLSearchParams(location.search);   // test options: cam, demo, t
@@ -280,30 +281,23 @@ player.onBalance.push((pl, e) => {
   if (e === 'recover') sound.play('recover', up(pl.pos, 1.6));
   if (e === 'fall') sound.play('fall', pl.pos.clone());
 });
-// Clear pickup spots beside the five park trees (world x/z).
-const giftSpots = GIFT_TREE_POSITIONS.map(([x,z], index) => {
-  const distance = index === 0 ? 3.3 : 2;
-  return [[x-0.9,z+distance],[x,z+distance+0.2],[x+0.9,z+distance]];
-});
+// Random pickup coordinates around the five park trees (world x/z).
 const lastTree = new Map();
 const groundGifts = new Map();
 const pickupRadius = 1.8;
 function spawnGift(id) {
   const gift = makeGift(id);
   gift.userData.giftId = id;
-  const occupied = new Set(Array.from(groundGifts.values(), entry => entry.spot));
-  const candidates = giftSpots.map((spots, tree) => ({
-    tree, free: spots.filter(spot => !occupied.has(spot)),
-  })).filter(group => group.tree !== lastTree.get(id) && group.free.length);
-  // Prefer the least occupied trees, then break ties randomly.
-  const mostFree = Math.max(...candidates.map(group => group.free.length));
-  const tied = candidates.filter(group => group.free.length === mostFree);
-  const group = tied[Math.floor(Math.random() * tied.length)];
-  const spot = group.free[Math.floor(Math.random() * group.free.length)];
-  lastTree.set(id, group.tree);
+  const bounds = new THREE.Box3().setFromObject(gift);
+  const size = bounds.getSize(new THREE.Vector3());
+  const radius = Math.hypot(size.x, size.z) / 2;
+  const spawn = chooseGiftSpawn(GIFT_TREE_POSITIONS, colliders,
+    [...groundGifts.values()], lastTree.get(id), radius);
+  const { tree, spot } = spawn;
+  lastTree.set(id, tree);
   gift.position.set(spot[0], gift.userData.halfHeight, spot[1]);
   scene.add(gift);
-  groundGifts.set(id, { obj: gift, spot, box: new THREE.Box3().setFromObject(gift) });
+  groundGifts.set(id, { obj: gift, ...spawn, box: new THREE.Box3().setFromObject(gift) });
 }
 for (let id = 0; id < 5; id++) spawnGift(id);
 
